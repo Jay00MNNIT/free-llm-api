@@ -1,3 +1,4 @@
+import ipaddress
 import secrets
 from pathlib import Path
 
@@ -36,10 +37,17 @@ def authenticate(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
 
 
 def client_ip(request: Request) -> str:
-    # Behind a hosting proxy, the real IP is in X-Forwarded-For (last entry = added by the proxy)
+    # On Render the header is: client, Cloudflare, Render proxy.
+    # The client is the 3rd address from the right (the first can be faked). 
     forwarded = request.headers.get("X-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[-1].strip()
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        candidate = parts[-3] if len(parts) >= 3 else parts[0]
+        try:
+            ipaddress.ip_address(candidate)     # check that it is a real IP
+            return candidate
+        except ValueError:
+            pass
     return request.client.host if request.client else "unknown"
 
 
