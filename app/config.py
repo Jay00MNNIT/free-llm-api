@@ -6,7 +6,7 @@ load_dotenv()
 RATE_LIMIT, RATE_WINDOW = 20, 60    # 20 requests per 60 seconds
 DAILY_LIMIT = 200                   # per user per day
 GLOBAL_DAILY_CAP = 1000             # all users together per day
-MAX_SIGNUPS_PER_IP_PER_DAY = 3
+MAX_SIGNUPS_PER_IP_PER_DAY = 10
 
 PROVIDERS = {
     "gemini": {
