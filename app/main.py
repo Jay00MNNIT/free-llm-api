@@ -1,5 +1,6 @@
 import ipaddress
 import secrets
+import asyncio
 from pathlib import Path
 
 import httpx
@@ -50,6 +51,9 @@ def client_ip(request: Request) -> str:
             pass
     return request.client.host if request.client else "unknown"
 
+RETRY_STATUS = {503}
+RETRY_DELAY = 2
+
 
 async def call_provider(name: str, messages: list, max_tokens: int):
     """Returns the provider's answer (dict), or None if it failed."""
@@ -59,19 +63,24 @@ async def call_provider(name: str, messages: list, max_tokens: int):
         "messages": messages,
         "max_tokens": min(max_tokens, 500),
     }
-    try:
-        async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as client:
-            r = await client.post(
-                p["url"], json=payload,
-                headers={"Authorization": f"Bearer {p['key']}"},
-            )
-    except httpx.HTTPError as e:    # timeout, no internet, etc.
-        print(f"[{name}] NETWORK/TIMEOUT ERROR:", repr(e))
+    for attempt in (1, 2):
+        try:
+            async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as client:
+                r = await client.post(
+                    p["url"], json=payload,
+                    headers={"Authorization": f"Bearer {p['key']}"},
+                )
+        except httpx.HTTPError as e:    # timeout, no internet, etc.
+            print(f"[{name}] NETWORK/TIMEOUT ERROR:", repr(e))
+            return None
+        if r.status_code == 200:
+            return r.json()
+        print(f"[{name}] PROVIDER ERROR (attempt {attempt}):", r.status_code, r.text[300])
+        if r.status_code in RETRY_STATUS and attempt == 1:
+            await asyncio.sleep(RETRY_DELAY)
+            continue
         return None
-    if r.status_code != 200:
-        print(f"[{name}] PROVIDER ERROR:", r.status_code, r.text)
-        return None
-    return r.json()
+    return None
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def home():
@@ -85,7 +94,6 @@ def signup(body: SignupBody, request: Request):
         raise HTTPException(400, "Please enter a valid email.")
 
     ip, day = client_ip(request), today()
-    print("SIGNUP IP:", ip, "| X-Forwarded-For:", request.headers.get("x-forwarded-for"))
     if signups_from_ip(ip, day) >= MAX_SIGNUPS_PER_IP_PER_DAY:
         raise HTTPException(429, "Too many keys created from your network today. Try again tomorrow.")
     if email_exists(email):
