@@ -4,6 +4,7 @@ A free, rate-limited API gateway for student and hobby projects.
 One key, several AI models: if one provider fails, the next one answers automatically.
 
 **Live demo:** https://free-llm-api-hra9.onrender.com
+![Landing page](docs/landing.png)
 (Free hosting: the first request after a pause can take up to a minute.)
 
 ## Features

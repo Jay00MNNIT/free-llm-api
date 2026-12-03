@@ -82,9 +82,27 @@ async def call_provider(name: str, messages: list, max_tokens: int):
         return None
     return None
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 def home():
     return INDEX_FILE.read_text(encoding="utf-8")
+
+def clean_response(data: dict, provider: str) -> dict:
+    """Keep only the fields users need."""
+    choices = []
+    for c in data.get("choices", []):
+        msg = c.get("message", {})
+        choices.append({
+            "index": c.get("index", 0),
+            "message": {"role": msg.get("role", "assistant"), "content": msg.get("content")},
+            "finish_reason": c.get("finish_reason"),
+        })
+    return {
+        "id": data.get("id"),
+        "model": data.get("model"),
+        "choices": choices,
+        "usage": data.get("usage"),
+        "served_by": provider,
+    }
 
 
 @app.post("/signup")
@@ -133,11 +151,14 @@ async def chat(body: ChatBody, api_key: str = Depends(authenticate)):
     add_usage(api_key, day, requests=1, tokens=tokens)      # counted once, even with fallback
     add_usage("__global__", day, requests=1, tokens=tokens)
 
-    data["served_by"] = used_provider
-    return data
+    return clean_response(data, used_provider)
 
 
 @app.get("/v1/usage")
 def usage(api_key: str = Depends(authenticate)):
     used = get_requests(api_key, today())
     return {"used_today": used, "daily_limit": DAILY_LIMIT, "remaining": DAILY_LIMIT - used}
+
+@app.get("/health", include_in_schema=False)
+def health():
+    return {"ok": True}
