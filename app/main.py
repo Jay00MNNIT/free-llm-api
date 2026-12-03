@@ -75,7 +75,7 @@ async def call_provider(name: str, messages: list, max_tokens: int):
             return None
         if r.status_code == 200:
             return r.json()
-        print(f"[{name}] PROVIDER ERROR (attempt {attempt}):", r.status_code, r.text[300])
+        print(f"[{name}] PROVIDER ERROR (attempt {attempt}):", r.status_code, r.text[:300])
         if r.status_code in RETRY_STATUS and attempt == 1:
             await asyncio.sleep(RETRY_DELAY)
             continue
